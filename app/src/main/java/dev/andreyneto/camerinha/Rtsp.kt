@@ -396,7 +396,7 @@ object StreamFinder {
         val username = address.username.orEmpty()
         val password = address.password.orEmpty()
         var failure: Throwable? = null
-        for (port in listOf(80, 8000, 8080)) {
+        for (port in listOf(8888, 8899, 80, 8000, 8080)) {
             val reachable = Rtsp.reachable(address.host, port)
             if (reachable == false) continue // refused: try the next port
             if (reachable == null) break // silent: not worth waiting on more ports

@@ -27,20 +27,51 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "dev.andreyneto.camerinha"
+        applicationId = "com.elvan.onizhal"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
+        versionCode = 1
         versionName = "1.0.0"
 
         buildConfigField("String", "ONVIF_USER", quoted("onvif.user", "admin"))
         buildConfigField("String", "ONVIF_PASSWORD", quoted("onvif.password", ""))
     }
 
+    flavorDimensions += "dist"
+    productFlavors {
+        create("play") {
+            dimension = "dist"
+            buildConfigField("boolean", "IS_PLAY_STORE_BUILD", "true")
+            buildConfigField("String", "UPDATE_CHANNEL", "\"play\"")
+            buildConfigField("String", "UPDATE_REPO", "\"\"")
+            buildConfigField("String", "UPDATE_URL", "\"\"")
+        }
+        create("direct") {
+            dimension = "dist"
+            buildConfigField("boolean", "IS_PLAY_STORE_BUILD", "false")
+            buildConfigField("String", "UPDATE_CHANNEL", "\"github\"")
+            buildConfigField(
+                "String",
+                "UPDATE_REPO",
+                quoted("update.repo", (project.findProperty("updateRepo") as? String) ?: "ElvanParthasarathy/Onizhal")
+            )
+            buildConfigField(
+                "String",
+                "UPDATE_URL",
+                quoted("update.url", (project.findProperty("updateUrl") as? String).orEmpty())
+            )
+        }
+    }
+
     buildTypes {
         release {
-            isMinifyEnabled = false
-            // Personal sideload build: sign with the debug key so `installRelease` just works.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+            // Sideload/dev signing with debug key; switch to release keystore before Play upload.
             signingConfig = signingConfigs.getByName("debug")
         }
     }

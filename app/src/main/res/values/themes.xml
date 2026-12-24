@@ -16,11 +16,11 @@
         <item name="android:colorControlActivated">@color/camerinha_primary</item>
         <item name="android:textColorPrimary">@color/camerinha_on_surface</item>
         <item name="android:textColorSecondary">@color/camerinha_on_surface_variant</item>
-        <item name="android:fontFamily">@font/google_sans_flex</item>
+        <item name="android:fontFamily">@font/elvansans_regular</item>
     </style>
 
-    <!-- Native single-choice list (chooseOne): the focused row gets a clearly visible orange wash on D-pad. -->
+    <!-- Native single-choice list (chooseOne): crisp monochrome focus wash matching Munnil TV. -->
     <style name="ThemeOverlay.Camerinha.Dialog.List" parent="ThemeOverlay.Camerinha.Dialog">
-        <item name="android:colorControlHighlight">#66FF5A1F</item>
+        <item name="android:colorControlHighlight">#33FFFFFF</item>
     </style>
 </resources>

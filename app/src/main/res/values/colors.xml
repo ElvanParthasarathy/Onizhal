@@ -1,11 +1,11 @@
 <resources>
-    <color name="ic_launcher_background">#FAFAFA</color>
+    <color name="ic_launcher_background">#202124</color>
 
-    <!-- Mirrors of the Compose palette (Theme.kt) for Views and XML themes. -->
-    <color name="camerinha_primary">#FF5A1F</color>
-    <color name="camerinha_background">#000000</color>
-    <color name="camerinha_on_surface">#F9DCD4</color>
-    <color name="camerinha_on_surface_variant">#DFC0B6</color>
-    <color name="camerinha_container_high">#362621</color>
-    <color name="camerinha_container_highest">#42312C</color>
+    <!-- Exact mirrors of Elvan TV Home (Munnil TV) Google TV side panel palette. -->
+    <color name="camerinha_primary">#FFE8EAED</color>
+    <color name="camerinha_background">#FF000000</color>
+    <color name="camerinha_on_surface">#FFE8EAED</color>
+    <color name="camerinha_on_surface_variant">#FF9AA0A6</color>
+    <color name="camerinha_container_high">#FF202124</color>
+    <color name="camerinha_container_highest">#FF303134</color>
 </resources>

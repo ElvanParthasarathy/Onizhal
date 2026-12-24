@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,7 +42,7 @@ fun rowColors() = MaterialTheme.colorScheme.let { c ->
     )
 }
 
-/** A 28dp pill following the focus rule; [destructive] turns error-toned when focused. */
+/** A 28dp pill matching Elvan TV Home's menu_highlight pill; [destructive] turns error-toned when focused. */
 @Composable
 fun PillButton(
     onClick: () -> Unit,
@@ -55,17 +56,17 @@ fun PillButton(
         onClick = onClick,
         modifier = modifier,
         enabled = enabled,
-        shape = ButtonDefaults.shape(MaterialTheme.shapes.extraLarge),
-        scale = ButtonDefaults.scale(focusedScale = FocusScale.BUTTON),
+        shape = ButtonDefaults.shape(RoundedCornerShape(28.dp)),
+        scale = ButtonDefaults.scale(focusedScale = 1f, pressedScale = 0.98f),
         colors = ButtonDefaults.colors(
-            containerColor = Tones.containerHigh,
-            contentColor = if (destructive) c.error else c.onSurface,
-            focusedContainerColor = if (destructive) c.error else c.primary,
-            focusedContentColor = if (destructive) c.onError else c.onPrimary,
-            pressedContainerColor = if (destructive) c.errorContainer else c.primaryContainer,
-            pressedContentColor = if (destructive) c.onErrorContainer else c.onPrimaryContainer,
-            disabledContainerColor = Tones.containerHigh,
-            disabledContentColor = c.onSurface.copy(alpha = 0.38f),
+            containerColor = Tones.panelPillIdle,
+            contentColor = if (destructive) c.error else Tones.panelText,
+            focusedContainerColor = if (destructive) c.error else Tones.panelFocusBg,
+            focusedContentColor = if (destructive) c.onError else Tones.panelFocusText,
+            pressedContainerColor = if (destructive) c.errorContainer else Tones.panelFocusBg,
+            pressedContentColor = if (destructive) c.onErrorContainer else Tones.panelFocusText,
+            disabledContainerColor = Tones.panelPillIdle,
+            disabledContentColor = Tones.panelText.copy(alpha = 0.38f),
         ),
         content = content,
     )
@@ -90,20 +91,19 @@ val ChipHeight = 32.dp
 @Composable
 fun StatusChip(name: String, focused: Boolean, modifier: Modifier = Modifier) {
     val c = MaterialTheme.colorScheme
-    val dot = if (focused) c.onPrimary else c.primary
     Row(
         modifier = modifier
             .widthIn(max = 520.dp)
-            .background(if (focused) c.primary else Tones.videoScrim, CircleShape)
+            .background(if (focused) Tones.panelFocusBg else Tones.videoScrim, CircleShape)
             .padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(Modifier.size(8.dp).background(dot, CircleShape))
+        Box(Modifier.size(8.dp).background(Tones.liveGreen, CircleShape))
         Text(
             text = name,
             style = MaterialTheme.typography.labelLarge,
-            color = if (focused) c.onPrimary else c.onSurface,
+            color = if (focused) Tones.panelFocusText else Tones.panelText,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

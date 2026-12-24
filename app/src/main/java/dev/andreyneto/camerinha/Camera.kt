@@ -18,16 +18,42 @@ data class Camera(
     val subUrl: String = "",
     /** Every stream the camera is known to offer (ONVIF or detected), largest first; empty for manual cameras. */
     val streams: List<StreamOption> = emptyList(),
+    val manufacturer: String = "",
+    val model: String = "",
+    val firmware: String = "",
+    val serial: String = "",
+    val hardwareId: String = "",
+    val ptz: Boolean = false,
+    val profileG: Boolean = false,
+    val snapshotUrl: String = "",
+    val onvifUrl: String = "",
 ) {
     val gridUrl: String get() = subUrl.ifBlank { url }
+    val detailSummary: String
+        get() = listOfNotNull(
+            listOf(manufacturer, model).filter { it.isNotBlank() }.joinToString(" ").ifBlank { null },
+            firmware.takeIf { it.isNotBlank() }?.let { "FW $it" },
+            serial.takeIf { it.isNotBlank() }?.let { "SN $it" },
+            if (ptz) "PTZ" else null,
+            if (profileG) "Profile G" else null,
+        ).joinToString(" · ")
 }
 
 /**
  * One stream a camera offers, credentials embedded in [url]. [width] / [height] are 0 when unknown.
  * [label] is the ONVIF profile name, [DETECTED] for a guessed URL that answered, or empty.
  */
-data class StreamOption(val url: String, val width: Int = 0, val height: Int = 0, val label: String = "") {
+data class StreamOption(
+    val url: String,
+    val width: Int = 0,
+    val height: Int = 0,
+    val label: String = "",
+    val encoding: String = "",
+    val fps: Int = 0,
+) {
     val area: Long get() = width.toLong() * height
+    val isVideoCodecSupported: Boolean
+        get() = encoding.isBlank() || encoding.uppercase() in setOf("H264", "H.264", "AVC", "H265", "H.265", "HEVC", "AV1")
 
     companion object {
         const val DETECTED = "detected"
@@ -35,13 +61,13 @@ data class StreamOption(val url: String, val width: Int = 0, val height: Int = 0
 }
 
 /**
- * The lightest option that is not the stream at [mainUrl]: what the grid and the floating window
- * should play. Null when there is none, or when it would be no lighter than the main one.
+ * The lightest MediaCodec-compatible option that is not the stream at [mainUrl]: what the grid and
+ * floating window should play. Skips JPEG-only profiles (e.g. GUANGZHOU 6217-B PROFILE_001 on some units).
  */
 fun List<StreamOption>.lighterThan(mainUrl: String): StreamOption? {
     if (isEmpty()) return null
     val main = firstOrNull { it.url == mainUrl } ?: first()
-    val pick = lastOrNull { it.url != mainUrl && it.url != main.url } ?: return null
+    val pick = lastOrNull { it.url != mainUrl && it.url != main.url && it.isVideoCodecSupported } ?: return null
     if (main.area > 0 && pick.area > 0 && pick.area >= main.area) return null
     return pick
 }
@@ -63,9 +89,25 @@ class CameraStore(context: Context) {
                     streams = o.optJSONArray("streams")?.let { streams ->
                         List(streams.length()) { j ->
                             val s = streams.getJSONObject(j)
-                            StreamOption(s.getString("url"), s.optInt("width"), s.optInt("height"), s.optString("label"))
+                            StreamOption(
+                                url = s.getString("url"),
+                                width = s.optInt("width"),
+                                height = s.optInt("height"),
+                                label = s.optString("label"),
+                                encoding = s.optString("encoding"),
+                                fps = s.optInt("fps"),
+                            )
                         }
                     }.orEmpty(),
+                    manufacturer = o.optString("manufacturer"),
+                    model = o.optString("model"),
+                    firmware = o.optString("firmware"),
+                    serial = o.optString("serial"),
+                    hardwareId = o.optString("hardwareId"),
+                    ptz = o.optBoolean("ptz"),
+                    profileG = o.optBoolean("profileG"),
+                    snapshotUrl = o.optString("snapshotUrl"),
+                    onvifUrl = o.optString("onvifUrl"),
                 )
             }
         }.getOrDefault(emptyList())
@@ -80,9 +122,26 @@ class CameraStore(context: Context) {
                     .put("name", c.name)
                     .put("url", c.url)
                     .put("subUrl", c.subUrl)
+                    .put("manufacturer", c.manufacturer)
+                    .put("model", c.model)
+                    .put("firmware", c.firmware)
+                    .put("serial", c.serial)
+                    .put("hardwareId", c.hardwareId)
+                    .put("ptz", c.ptz)
+                    .put("profileG", c.profileG)
+                    .put("snapshotUrl", c.snapshotUrl)
+                    .put("onvifUrl", c.onvifUrl)
                     .put("streams", JSONArray().apply {
                         c.streams.forEach { s ->
-                            put(JSONObject().put("url", s.url).put("width", s.width).put("height", s.height).put("label", s.label))
+                            put(
+                                JSONObject()
+                                    .put("url", s.url)
+                                    .put("width", s.width)
+                                    .put("height", s.height)
+                                    .put("label", s.label)
+                                    .put("encoding", s.encoding)
+                                    .put("fps", s.fps)
+                            )
                         }
                     })
             )

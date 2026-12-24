@@ -1,12 +1,16 @@
 package dev.andreyneto.camerinha
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,92 +18,84 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
-import androidx.tv.material3.ClickableSurfaceColors
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
-import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import kotlin.math.roundToInt
 
-/** Widest a settings column gets; text blocks stay under 520dp. */
-private val ColumnMax = 560.dp
+/** Widest text blocks inside full-screen empty states. */
 private val TextMax = 520.dp
 
-/** Vertical room above and below the panes; the first/last rows rest inside the overscan safe area (> 27dp). */
-private val PaneVertical = 40.dp
-/** Height of the fade at the top and bottom edges of the scrolling pane; less than [PaneVertical]. */
-private val EdgeFade = 32.dp
+/** Exact Elvan TV Home glide easing: PathInterpolator(0.2f, 0f, 0f, 1f). */
+private val GlideEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+private const val GLIDE_MS = 240
+private const val TINT_MS = 200
 
-/**
- * D-pad scrolling for the right pane: the focused row settles ~30% down the viewport instead of
- * hugging the edge, so the rows around it stay in view. Clamped by the scroll range, so short lists
- * never move and the first rows stay put.
- */
+/** Shared state for the single gliding #FFE8EAED pill behind a side panel's rows. */
+class PanelHighlightState {
+    var containerY by mutableFloatStateOf(0f)
+    var targetY by mutableFloatStateOf(0f)
+    var targetHeight by mutableFloatStateOf(0f)
+    var visible by mutableStateOf(false)
+}
+
+private val LocalPanelHighlight = compositionLocalOf<PanelHighlightState?> { null }
+
+/** D-pad scrolling: keeps the focused row comfortably near 30% down the viewport. */
 @OptIn(ExperimentalFoundationApi::class)
 private val PivotSpec = object : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
         val pivot = containerSize * 0.3f
-        // A row that would run past the bottom from the pivot is aligned to the bottom instead.
         val target = if (size <= containerSize && containerSize - pivot < size) containerSize - size else pivot
         return offset - target
     }
 }
 
-/** Fades content out over [EdgeFade] at the top and bottom, so rows slide under the edge rather than look sliced. */
-private fun Modifier.fadeEdges(): Modifier = this
-    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-    .drawWithContent {
-        drawContent()
-        val f = (EdgeFade.toPx() / size.height).coerceIn(0f, 0.5f)
-        drawRect(
-            brush = Brush.verticalGradient(
-                0f to Color.Transparent,
-                f to Color.Black,
-                1f - f to Color.Black,
-                1f to Color.Transparent,
-            ),
-            blendMode = BlendMode.DstIn,
-        )
-    }
+private fun TextStyle.centered() = copy(platformStyle = PlatformTextStyle(includeFontPadding = false))
 
 /**
- * Settings layout for a 10-foot screen: what a phone puts in a large top app bar sits in a left
- * pane (title + description, then the screen's [actions] stacked as full-width pills); the content
- * scrolls on the right. The right pane spans the full screen height, its vertical room lives inside
- * the scroll content so rows are never clipped at a padded edge. Horizontal padding keeps everything
- * inside the overscan safe area (58dp > 48dp).
+ * Exact Elvan TV Home (Munnil TV) Google TV edge-to-edge side panel with the single
+ * gliding #FFE8EAED highlight pill and synchronized text/icon cross-fade.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -109,134 +105,204 @@ fun TwoPane(
     actions: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Row(
+    val highlight = remember(title) { PanelHighlightState() }
+    val density = LocalDensity.current
+    val pillY by animateFloatAsState(
+        targetValue = highlight.targetY,
+        animationSpec = tween(durationMillis = GLIDE_MS, easing = GlideEasing),
+        label = "pillY",
+    )
+    val pillHeightDp by animateDpAsState(
+        targetValue = with(density) { highlight.targetHeight.toDp() },
+        animationSpec = tween(durationMillis = 160, easing = GlideEasing),
+        label = "pillH",
+    )
+    val pillAlpha by animateFloatAsState(
+        targetValue = if (highlight.visible) 1f else 0f,
+        animationSpec = tween(durationMillis = 160),
+        label = "pillAlpha",
+    )
+
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface)
-            .padding(horizontal = 58.dp),
+            .background(Tones.sidePanel)
+            .padding(top = 34.dp, bottom = 20.dp),
     ) {
-        Column(
-            Modifier.width(320.dp).fillMaxHeight().padding(vertical = PaneVertical),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontSize = 24.sp,
+                lineHeight = 28.sp,
+                fontWeight = FontWeight.Bold,
+            ).centered(),
+            color = Tones.panelText,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 32.dp),
+        )
+        if (!body.isNullOrBlank()) {
+            Spacer(Modifier.height(6.dp))
             Text(
-                title,
-                style = MaterialTheme.typography.displaySmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 3,
+                body,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, lineHeight = 16.sp).centered(),
+                color = Tones.panelTextDim,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 32.dp),
             )
-            if (!body.isNullOrBlank()) {
-                Text(
-                    body,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 6,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (actions != null) {
-                Spacer(Modifier.height(16.dp))
-                Column(
-                    // Up/Down stays among the actions; Left/Right is wired by the screen.
-                    modifier = Modifier.fillMaxWidth().focusGroup(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    content = actions,
-                )
-            }
         }
-        Spacer(Modifier.width(40.dp))
-        Box(Modifier.weight(1f).fillMaxHeight()) {
-            CompositionLocalProvider(LocalBringIntoViewSpec provides PivotSpec) {
+        Spacer(Modifier.height(16.dp))
+        CompositionLocalProvider(
+            LocalBringIntoViewSpec provides PivotSpec,
+            LocalPanelHighlight provides highlight,
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            ) {
+                // Single gliding highlight pill matching Elvan TV Home's menu_highlight.xml
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(pillHeightDp.coerceAtLeast(1.dp))
+                        .offset { IntOffset(0, pillY.roundToInt()) }
+                        .graphicsLayer { alpha = pillAlpha }
+                        .background(Tones.panelFocusBg, RoundedCornerShape(28.dp)),
+                )
                 Column(
                     modifier = Modifier
-                        .widthIn(max = ColumnMax)
                         .fillMaxWidth()
-                        .fillMaxHeight()
-                        .focusGroup()
-                        .fadeEdges()
-                        .verticalScroll(rememberScrollState())
-                        // Inside the scroll: horizontal room for the focus scale, vertical room so the
-                        // first/last rows rest inside the safe area but scroll all the way to the edge.
-                        .padding(horizontal = 12.dp, vertical = PaneVertical),
-                    verticalArrangement = Arrangement.spacedBy(28.dp),
-                    content = content,
-                )
+                        .focusGroup(),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    if (actions != null) {
+                        actions()
+                        Spacer(Modifier.height(6.dp))
+                    }
+                    content()
+                }
             }
         }
     }
 }
 
-/** Section header (20dp primary icon + titleMedium) with its rows 12dp apart underneath. */
+/** Subtle 1dp divider between groups inside the side panel (matching Elvan TV Home). */
+@Composable
+fun PanelDivider() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .height(1.dp)
+            .background(Color(0x18FFFFFF)),
+    )
+}
+
+/** Subtle section label matching Elvan TV Home's SettingsGroupLabel. */
 @Composable
 fun Section(@DrawableRes icon: Int, title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Icon(
-                painterResource(icon),
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-                tint = MaterialTheme.colorScheme.primary,
-            )
-            Text(
-                title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            title.uppercase(),
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
+                letterSpacing = 0.9.sp,
+                fontWeight = FontWeight.Medium,
+            ).centered(),
+            color = Tones.panelTextDim,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
+        )
         content()
     }
 }
 
-/** Colours for a row that reads as "active" (the shortcut row while it waits for a key), focused or not. */
+/**
+ * Transparent row whose position/height drives the shared gliding #FFE8EAED pill.
+ * Fixed crisp heights + includeFontPadding=false ensure Tamil & English stay optically dead-center.
+ */
 @Composable
-private fun activeRowColors(): ClickableSurfaceColors = MaterialTheme.colorScheme.let { c ->
-    ClickableSurfaceDefaults.colors(
-        containerColor = c.primaryContainer,
-        contentColor = c.onPrimaryContainer,
-        focusedContainerColor = c.primaryContainer,
-        focusedContentColor = c.onPrimaryContainer,
-        pressedContainerColor = c.primaryContainer,
-        pressedContentColor = c.onPrimaryContainer,
-    )
-}
-
-/** The tonal clickable row every settings list is made of. [content] gets whether the row has focus. */
-@Composable
-private fun TonalRow(
+private fun GlidingRow(
     onClick: () -> Unit,
     modifier: Modifier,
-    colors: ClickableSurfaceColors,
-    content: @Composable RowScope.(focused: Boolean) -> Unit,
+    heightDp: Int,
+    active: Boolean = false,
+    content: @Composable RowScope.(mainColor: Color, dimColor: Color) -> Unit,
 ) {
+    val highlight = LocalPanelHighlight.current
     var focused by remember { mutableStateOf(false) }
+    var rowTopY by remember { mutableFloatStateOf(0f) }
+    var rowHeightPx by remember { mutableFloatStateOf(0f) }
+
+    val mainColor by animateColorAsState(
+        targetValue = if (focused) Tones.panelFocusText else Tones.panelText,
+        animationSpec = tween(TINT_MS),
+        label = "rowMain",
+    )
+    val dimColor by animateColorAsState(
+        targetValue = if (focused) Tones.panelFocusDim else Tones.panelTextDim,
+        animationSpec = tween(TINT_MS),
+        label = "rowDim",
+    )
+
+    val restBg = if (active) Color(0x22FFFFFF) else Color.Transparent
+
     Surface(
         onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
-            .onFocusChanged { focused = it.isFocused },
-        shape = ClickableSurfaceDefaults.shape(MaterialTheme.shapes.large),
-        colors = colors,
-        scale = ClickableSurfaceDefaults.scale(focusedScale = FocusScale.ROW),
+            .height(heightDp.dp)
+            .onGloballyPositioned { coords ->
+                rowTopY = coords.positionInParent().y
+                rowHeightPx = coords.size.height.toFloat()
+                if (focused && highlight != null && rowHeightPx > 0f) {
+                    highlight.targetY = rowTopY
+                    highlight.targetHeight = rowHeightPx
+                    highlight.visible = true
+                }
+            }
+            .onFocusChanged { state ->
+                focused = state.isFocused
+                if (state.isFocused && highlight != null && rowHeightPx > 0f) {
+                    highlight.targetY = rowTopY
+                    highlight.targetHeight = rowHeightPx
+                    highlight.visible = true
+                }
+            },
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(28.dp)),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = restBg,
+            contentColor = Tones.panelText,
+            focusedContainerColor = Color.Transparent,
+            focusedContentColor = Tones.panelFocusText,
+            pressedContainerColor = Color.Transparent,
+            pressedContentColor = Tones.panelFocusText,
+            disabledContainerColor = Color.Transparent,
+            disabledContentColor = Tones.panelText.copy(alpha = 0.38f),
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 0.99f),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = 16.dp, end = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) { content(focused) }
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) { content(mainColor, dimColor) }
     }
 }
 
-/** Secondary copy: onSurfaceVariant at rest, the row's own content colour when focused (onPrimary). */
-@Composable
-private fun supporting(focused: Boolean): Color =
-    if (focused) LocalContentColor.current else MaterialTheme.colorScheme.onSurfaceVariant
-
 /**
- * Leading 24dp icon, titleMedium headline, optional bodyLarge value (one line each).
- * [active] keeps the row primaryContainer, focused or not.
+ * Leading 20dp icon, optically centered 15sp title, optional 12sp subtitle, optional trailing chevron or dot.
  */
 @Composable
 fun SettingsRow(
@@ -246,29 +312,72 @@ fun SettingsRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     active: Boolean = false,
+    showChevron: Boolean = false,
+    trailingText: String? = null,
+    statusDotColor: Color? = null,
 ) {
-    TonalRow(onClick, modifier, if (active) activeRowColors() else rowColors()) { focused ->
-        Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(24.dp))
-        Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (value != null) {
+    val twoLine = !value.isNullOrBlank()
+    GlidingRow(onClick, modifier, heightDp = if (twoLine) 56 else 48, active = active) { mainColor, dimColor ->
+        if (icon != 0) {
+            Icon(
+                painterResource(icon),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = mainColor,
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                label,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontSize = 15.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.Medium,
+                ).centered(),
+                color = mainColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (twoLine) {
+                Spacer(Modifier.height(2.dp))
                 Text(
-                    value,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = if (active) LocalContentColor.current else supporting(focused),
+                    value.orEmpty(),
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 12.sp,
+                        lineHeight = 15.sp,
+                    ).centered(),
+                    color = dimColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
+        if (statusDotColor != null) {
+            Box(Modifier.size(8.dp).background(statusDotColor, CircleShape))
+        }
+        if (!trailingText.isNullOrBlank()) {
+            Text(
+                trailingText,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, lineHeight = 15.sp).centered(),
+                color = dimColor,
+                maxLines = 1,
+            )
+        }
+        if (showChevron) {
+            Icon(
+                painterResource(R.drawable.ic_chevron_right),
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = dimColor,
+            )
+        }
     }
 }
 
-/**
- * A form field on TV: a tonal row showing the label over the current value. The trailing icon says
- * what OK does: a pencil opens the native text prompt, a drop-down arrow ([choice]) opens a list to
- * pick from. [placeholder] = the value is empty and shows a hint.
- */
+/** Form field row matching Elvan TV Home's gliding pill design. */
 @Composable
 fun FieldRow(
     label: String,
@@ -278,19 +387,20 @@ fun FieldRow(
     modifier: Modifier = Modifier,
     choice: Boolean = false,
 ) {
-    TonalRow(onClick, modifier, rowColors()) { focused ->
-        Column(Modifier.weight(1f)) {
+    GlidingRow(onClick, modifier, heightDp = 56) { mainColor, dimColor ->
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
             Text(
                 label,
-                style = MaterialTheme.typography.bodyMedium,
-                color = supporting(focused),
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.5.sp, lineHeight = 14.sp).centered(),
+                color = dimColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            Spacer(Modifier.height(2.dp))
             Text(
                 value,
-                style = MaterialTheme.typography.titleMedium,
-                color = if (placeholder) supporting(focused) else LocalContentColor.current,
+                style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium).centered(),
+                color = if (placeholder) dimColor else mainColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -298,67 +408,98 @@ fun FieldRow(
         Icon(
             painterResource(if (choice) R.drawable.ic_arrow_drop_down else R.drawable.ic_edit),
             contentDescription = null,
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier.size(18.dp),
+            tint = dimColor,
         )
     }
 }
 
-/** Row-shaped, not focusable, recessive: "something is happening here". */
+/** Box-free legal/about document section modeled after Udukkai's LegalScreen. */
+@Composable
+fun DocSection(heading: String, body: String) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            heading,
+            style = MaterialTheme.typography.titleSmall.copy(
+                fontSize = 14.sp,
+                lineHeight = 18.sp,
+                fontWeight = FontWeight.Bold,
+            ).centered(),
+            color = Tones.panelText,
+        )
+        Text(
+            body,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontSize = 12.5.sp,
+                lineHeight = 18.sp,
+            ).centered(),
+            color = Tones.panelTextDim,
+        )
+    }
+}
+
+/** Row-shaped non-focusable status indicator. */
 @Composable
 fun PlaceholderRow(@DrawableRes icon: Int, text: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Tones.containerLow, MaterialTheme.shapes.large)
-            .padding(horizontal = 20.dp, vertical = 18.dp),
+            .height(52.dp)
+            .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Icon(
             painterResource(icon),
             contentDescription = null,
-            modifier = Modifier.size(24.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+            tint = Tones.panelTextDim,
         )
         Text(
             text,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.sp, lineHeight = 18.sp).centered(),
+            color = Tones.panelTextDim,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
-/** Something went wrong: errorContainer card with an icon, never bare red text. */
+/** Error message block inside the side panel. */
 @Composable
 fun ErrorNote(text: String) {
     val c = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
-            .widthIn(max = TextMax)
-            .background(c.errorContainer, MaterialTheme.shapes.large)
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .background(c.errorContainer, RoundedCornerShape(16.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(painterResource(R.drawable.ic_error), contentDescription = null, modifier = Modifier.size(24.dp), tint = c.onErrorContainer)
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = c.onErrorContainer)
+        Icon(painterResource(R.drawable.ic_error), contentDescription = null, modifier = Modifier.size(20.dp), tint = c.onErrorContainer)
+        Text(text, style = MaterialTheme.typography.bodyMedium.centered(), color = c.onErrorContainer)
     }
 }
 
-/** Neutral one-off line in a settings pane (progress, helper text). */
+/** Neutral helper/progress note inside the panel. */
 @Composable
 fun InfoText(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.widthIn(max = TextMax),
+        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp, lineHeight = 17.sp).centered(),
+        color = Tones.panelTextDim,
+        modifier = modifier.padding(horizontal = 16.dp, vertical = 4.dp),
     )
 }
 
-/** Icon badge + headlineSmall title + onSurfaceVariant body. [badge] 96dp for full screens, smaller inline. */
+/** Full-screen empty state when no cameras are saved yet. */
 @Composable
 fun EmptyState(
     @DrawableRes icon: Int,
@@ -390,20 +531,20 @@ fun EmptyState(
         Spacer(Modifier.size(4.dp))
         Text(
             title,
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.headlineSmall.centered(),
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = if (centered) TextAlign.Center else TextAlign.Start,
         )
         Text(
             body,
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyLarge.centered(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = if (centered) TextAlign.Center else TextAlign.Start,
         )
     }
 }
 
-/** The one filled action of a screen: primaryContainer at rest, primary when focused. */
+/** Filled pill button matching Elvan TV Home's menu_highlight pill style. */
 @Composable
 fun PrimaryPill(
     onClick: () -> Unit,
@@ -411,22 +552,21 @@ fun PrimaryPill(
     enabled: Boolean = true,
     content: @Composable RowScope.() -> Unit,
 ) {
-    val c = MaterialTheme.colorScheme
     Button(
         onClick = onClick,
         modifier = modifier,
         enabled = enabled,
-        shape = ButtonDefaults.shape(MaterialTheme.shapes.extraLarge),
-        scale = ButtonDefaults.scale(focusedScale = FocusScale.BUTTON),
+        shape = ButtonDefaults.shape(RoundedCornerShape(28.dp)),
+        scale = ButtonDefaults.scale(focusedScale = 1f, pressedScale = 0.98f),
         colors = ButtonDefaults.colors(
-            containerColor = c.primaryContainer,
-            contentColor = c.onPrimaryContainer,
-            focusedContainerColor = c.primary,
-            focusedContentColor = c.onPrimary,
-            pressedContainerColor = c.primaryContainer,
-            pressedContentColor = c.onPrimaryContainer,
-            disabledContainerColor = Tones.containerHigh,
-            disabledContentColor = c.onSurface.copy(alpha = 0.38f),
+            containerColor = Tones.panelPillIdle,
+            contentColor = Tones.panelText,
+            focusedContainerColor = Tones.panelFocusBg,
+            focusedContentColor = Tones.panelFocusText,
+            pressedContainerColor = Tones.panelFocusBg,
+            pressedContentColor = Tones.panelFocusText,
+            disabledContainerColor = Tones.panelPillIdle,
+            disabledContentColor = Tones.panelText.copy(alpha = 0.38f),
         ),
         content = content,
     )

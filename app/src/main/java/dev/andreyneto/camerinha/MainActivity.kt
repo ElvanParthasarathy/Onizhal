@@ -1,6 +1,7 @@
 package dev.andreyneto.camerinha
 
 import android.app.PictureInPictureParams
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -14,13 +15,26 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 
 sealed interface Screen {
@@ -60,6 +74,10 @@ class MainActivity : ComponentActivity() {
         packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
     }
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LocaleHelper.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -79,41 +97,93 @@ class MainActivity : ComponentActivity() {
                         // Streams only run while the activity is visible (PiP counts as visible).
                         !started -> Unit
 
-                        current is Screen.Settings -> SettingsScreen(
-                            cameras = cameras,
-                            onChange = ::updateCameras,
-                            start = current.start,
-                            onExit = { screen = Screen.Grid },
-                            onStartConsumed = { screen = Screen.Settings(SettingsStart.List) },
-                        )
+                        cameras.isEmpty() && current is Screen.Settings -> Box(
+                            Modifier
+                                .fillMaxSize()
+                                .background(MaterialTheme.colorScheme.background),
+                            contentAlignment = Alignment.CenterEnd,
+                        ) {
+                            Box(
+                                Modifier
+                                    .width(360.dp)
+                                    .fillMaxHeight()
+                                    .background(Tones.sidePanel)
+                            ) {
+                                SettingsScreen(
+                                    cameras = cameras,
+                                    onChange = ::updateCameras,
+                                    start = current.start,
+                                    onExit = { screen = Screen.Grid },
+                                    onStartConsumed = { screen = Screen.Settings(SettingsStart.List) },
+                                    onLanguageChanged = { recreate() },
+                                )
+                            }
+                        }
 
                         cameras.isEmpty() -> EmptyScreen(
                             onSearch = { screen = Screen.Settings(SettingsStart.Discovery) },
                             onAdd = { screen = Screen.Settings(SettingsStart.NewCamera) },
                         )
 
-                        current is Screen.Full -> FullScreen(
-                            cameras = cameras,
-                            index = current.index.coerceIn(cameras.indices),
-                            inPip = inPip,
-                            // Read on every composition: the overlay permission can be granted while the app runs.
-                            canFloat = pipSupported || android.provider.Settings.canDrawOverlays(this@MainActivity),
-                            onIndex = ::showFull,
-                            onPip = { enterPip() },
-                        )
+                        else -> {
+                            val settingsOpen = current is Screen.Settings
+                            if (current is Screen.Full) {
+                                FullScreen(
+                                    cameras = cameras,
+                                    index = current.index.coerceIn(cameras.indices),
+                                    inPip = inPip,
+                                    canFloat = pipSupported || android.provider.Settings.canDrawOverlays(this@MainActivity),
+                                    onIndex = ::showFull,
+                                    onPip = { enterPip() },
+                                )
+                            } else {
+                                GridScreen(
+                                    cameras = cameras,
+                                    inPip = inPip,
+                                    hideHint = settingsOpen,
+                                    focusId = lastViewedId,
+                                    onOpen = { if (!settingsOpen) showFull(it) },
+                                    onSettings = {
+                                        if (!settingsOpen) {
+                                            swallowHeldConfirm = true
+                                            screen = Screen.Settings()
+                                        }
+                                    },
+                                )
+                            }
 
-                        else -> GridScreen(
-                            cameras = cameras,
-                            inPip = inPip,
-                            focusId = lastViewedId,
-                            onOpen = ::showFull,
-                            onSettings = {
-                                // Opened by holding OK: the rest of that press must not click
-                                // whatever gets focus on the settings screen.
-                                swallowHeldConfirm = true
-                                screen = Screen.Settings()
-                            },
-                        )
+                            AnimatedVisibility(
+                                visible = settingsOpen,
+                                enter = fadeIn(),
+                                exit = fadeOut(),
+                            ) {
+                                Box(Modifier.fillMaxSize().background(Tones.sideScrim))
+                            }
+
+                            AnimatedVisibility(
+                                visible = settingsOpen,
+                                modifier = Modifier.align(Alignment.CenterEnd),
+                                enter = slideInHorizontally(initialOffsetX = { it }) + fadeIn(),
+                                exit = slideOutHorizontally(targetOffsetX = { it }) + fadeOut(),
+                            ) {
+                                val start = (current as? Screen.Settings)?.start ?: SettingsStart.List
+                                Box(
+                                    Modifier
+                                        .width(360.dp)
+                                        .fillMaxHeight()
+                                        .background(Tones.sidePanel)
+                                ) {
+                                    SettingsScreen(
+                                        cameras = cameras,
+                                        onChange = ::updateCameras,
+                                        start = start,
+                                        onExit = { screen = Screen.Grid },
+                                        onStartConsumed = { screen = Screen.Settings(SettingsStart.List) },
+                                        onLanguageChanged = { recreate() },
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

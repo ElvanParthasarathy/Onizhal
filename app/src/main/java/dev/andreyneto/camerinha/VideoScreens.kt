@@ -77,12 +77,19 @@ private var fullHintShown = false
 fun GridScreen(
     cameras: List<Camera>,
     inPip: Boolean,
+    hideHint: Boolean = false,
     /** Camera whose tile takes focus (the one last watched); the first tile when it is gone. */
     focusId: String?,
     onOpen: (Int) -> Unit,
     onSettings: () -> Unit,
 ) {
-    val columns = ceil(sqrt(cameras.size.toDouble())).toInt().coerceAtLeast(1)
+    val columns = when {
+        cameras.size <= 1 -> 1
+        cameras.size == 2 -> 2
+        cameras.size <= 4 -> 2
+        cameras.size <= 6 -> 3
+        else -> ceil(sqrt(cameras.size.toDouble())).toInt().coerceAtLeast(3)
+    }
     // Resolved by id, so deleting or reordering cameras never lands on the wrong tile.
     val focusIndex = cameras.indexOfFirst { it.id == focusId }.coerceAtLeast(0)
     val focus = rememberInitialFocus(focusId)
@@ -121,7 +128,7 @@ fun GridScreen(
         }
         HintCard(
             items = listOf(stringResource(R.string.hint_open), stringResource(R.string.hint_settings)),
-            visible = showHint && !inPip,
+            visible = showHint && !inPip && !hideHint,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 // Above the bottom row's name chips, so it never covers one.
