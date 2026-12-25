@@ -35,6 +35,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -133,8 +134,10 @@ fun SettingsScreen(
     var route by remember { mutableStateOf<SettingsRoute>(initialRoute) }
     var exitOnBack by remember { mutableStateOf(start != SettingsStart.List) }
     var goingBack by remember { mutableStateOf(false) }
+    val lastFocusedKey = remember { mutableStateMapOf<String, String>() }
 
-    fun navigate(next: SettingsRoute) {
+    fun navigate(next: SettingsRoute, fromPage: String? = null, rowKey: String? = null) {
+        if (fromPage != null && rowKey != null) lastFocusedKey[fromPage] = rowKey
         goingBack = false
         route = next
     }
@@ -169,26 +172,29 @@ fun SettingsScreen(
         when (current) {
             SettingsRoute.Root -> RootSettingsPage(
                 cameras = cameras,
-                onCameras = { navigate(SettingsRoute.Cameras) },
-                onAddCamera = { navigate(SettingsRoute.AddCamera) },
+                initialFocusKey = lastFocusedKey["root"],
+                onCameras = { navigate(SettingsRoute.Cameras, "root", "cameras") },
+                onAddCamera = { navigate(SettingsRoute.AddCamera, "root", "add_camera") },
                 onLanguageChanged = onLanguageChanged,
-                onAbout = { navigate(SettingsRoute.AboutHub) },
+                onAbout = { navigate(SettingsRoute.AboutHub, "root", "about") },
             )
 
             SettingsRoute.Cameras -> {
                 BackHandler { stepBack(SettingsRoute.Root) }
                 CamerasPage(
                     cameras = cameras,
-                    onAdd = { navigate(SettingsRoute.AddCamera) },
-                    onEdit = { navigate(SettingsRoute.EditCamera(it, SettingsRoute.Cameras)) },
+                    initialFocusKey = lastFocusedKey["cameras"],
+                    onAdd = { navigate(SettingsRoute.AddCamera, "cameras", "add") },
+                    onEdit = { navigate(SettingsRoute.EditCamera(it, SettingsRoute.Cameras), "cameras", it.id) },
                 )
             }
 
             SettingsRoute.AddCamera -> {
                 BackHandler { stepBack(SettingsRoute.Root) }
                 AddCameraPage(
-                    onSearch = { navigate(SettingsRoute.Discovery) },
-                    onManual = { navigate(SettingsRoute.EditCamera(Camera(name = "", url = ""), SettingsRoute.AddCamera)) },
+                    initialFocusKey = lastFocusedKey["add_camera"],
+                    onSearch = { navigate(SettingsRoute.Discovery, "add_camera", "search") },
+                    onManual = { navigate(SettingsRoute.EditCamera(Camera(name = "", url = ""), SettingsRoute.AddCamera), "add_camera", "manual") },
                 )
             }
 
@@ -249,11 +255,12 @@ fun SettingsScreen(
             SettingsRoute.AboutHub -> {
                 BackHandler { stepBack(SettingsRoute.Root) }
                 AboutHubPage(
-                    onAboutApp = { navigate(SettingsRoute.AboutApp) },
-                    onDeveloper = { navigate(SettingsRoute.AboutDeveloper) },
-                    onPrivacy = { navigate(SettingsRoute.Privacy) },
-                    onTerms = { navigate(SettingsRoute.Terms) },
-                    onLicences = { navigate(SettingsRoute.Licences) },
+                    initialFocusKey = lastFocusedKey["about"],
+                    onAboutApp = { navigate(SettingsRoute.AboutApp, "about", "about_app") },
+                    onDeveloper = { navigate(SettingsRoute.AboutDeveloper, "about", "developer") },
+                    onPrivacy = { navigate(SettingsRoute.Privacy, "about", "privacy") },
+                    onTerms = { navigate(SettingsRoute.Terms, "about", "terms") },
+                    onLicences = { navigate(SettingsRoute.Licences, "about", "licences") },
                 )
             }
 
@@ -308,6 +315,7 @@ fun SettingsScreen(
 @Composable
 private fun RootSettingsPage(
     cameras: List<Camera>,
+    initialFocusKey: String? = null,
     onCameras: () -> Unit,
     onAddCamera: () -> Unit,
     onLanguageChanged: () -> Unit,
@@ -315,7 +323,17 @@ private fun RootSettingsPage(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val first = rememberInitialFocus()
+    val focusCameras = remember { FocusRequester() }
+    val focusAdd = remember { FocusRequester() }
+    val focusAbout = remember { FocusRequester() }
+    LaunchedEffect(initialFocusKey) {
+        val target = when (initialFocusKey) {
+            "add_camera" -> focusAdd
+            "about" -> focusAbout
+            else -> focusCameras
+        }
+        runCatching { target.requestFocus() }
+    }
     val isPlay = remember { UpdateChecker.isPlayStoreChannel(context) }
     var updateStatus by remember {
         mutableStateOf(
@@ -338,7 +356,7 @@ private fun RootSettingsPage(
             value = stringResource(R.string.menu_cameras_count, cameras.size),
             showChevron = true,
             onClick = onCameras,
-            modifier = Modifier.focusRequester(first),
+            modifier = Modifier.focusRequester(focusCameras),
         )
         SettingsRow(
             icon = R.drawable.ic_add,
@@ -346,6 +364,7 @@ private fun RootSettingsPage(
             value = null,
             showChevron = true,
             onClick = onAddCamera,
+            modifier = Modifier.focusRequester(focusAdd),
         )
         PanelDivider()
         SettingsRow(
@@ -382,7 +401,7 @@ private fun RootSettingsPage(
             onClick = { if (Shortcut.connected) Shortcut.learning = !Shortcut.learning },
         )
         SettingsRow(
-            icon = R.drawable.ic_search,
+            icon = R.drawable.ic_update,
             label = stringResource(R.string.menu_software_update),
             value = updateStatus,
             onClick = {
@@ -403,11 +422,12 @@ private fun RootSettingsPage(
             },
         )
         SettingsRow(
-            icon = R.drawable.ic_error,
+            icon = R.drawable.ic_info,
             label = stringResource(R.string.menu_about),
             value = stringResource(R.string.menu_about_sub, BuildConfig.VERSION_NAME),
             showChevron = true,
             onClick = onAbout,
+            modifier = Modifier.focusRequester(focusAbout),
         )
     }
 }
@@ -415,10 +435,16 @@ private fun RootSettingsPage(
 @Composable
 private fun CamerasPage(
     cameras: List<Camera>,
+    initialFocusKey: String? = null,
     onAdd: () -> Unit,
     onEdit: (Camera) -> Unit,
 ) {
-    val first = rememberInitialFocus()
+    val addFocus = remember { FocusRequester() }
+    val rowFocus = remember(cameras) { cameras.associate { it.id to FocusRequester() } }
+    LaunchedEffect(initialFocusKey, cameras) {
+        val target = rowFocus[initialFocusKey] ?: addFocus
+        runCatching { target.requestFocus() }
+    }
     TwoPane(title = stringResource(R.string.menu_cameras), body = null) {
         SettingsRow(
             icon = R.drawable.ic_add,
@@ -426,7 +452,7 @@ private fun CamerasPage(
             value = null,
             showChevron = true,
             onClick = onAdd,
-            modifier = Modifier.focusRequester(first),
+            modifier = Modifier.focusRequester(addFocus),
         )
         PanelDivider()
         if (cameras.isEmpty()) {
@@ -446,6 +472,7 @@ private fun CamerasPage(
                     statusDotColor = Tones.liveGreen,
                     showChevron = true,
                     onClick = { onEdit(camera) },
+                    modifier = Modifier.focusRequester(rowFocus[camera.id] ?: addFocus),
                 )
             }
         }
@@ -454,10 +481,16 @@ private fun CamerasPage(
 
 @Composable
 private fun AddCameraPage(
+    initialFocusKey: String? = null,
     onSearch: () -> Unit,
     onManual: () -> Unit,
 ) {
-    val first = rememberInitialFocus()
+    val focusSearch = remember { FocusRequester() }
+    val focusManual = remember { FocusRequester() }
+    LaunchedEffect(initialFocusKey) {
+        val target = if (initialFocusKey == "manual") focusManual else focusSearch
+        runCatching { target.requestFocus() }
+    }
     TwoPane(title = stringResource(R.string.menu_add_camera), body = null) {
         SettingsRow(
             icon = R.drawable.ic_search,
@@ -465,7 +498,7 @@ private fun AddCameraPage(
             value = stringResource(R.string.add_all_sub),
             showChevron = true,
             onClick = onSearch,
-            modifier = Modifier.focusRequester(first),
+            modifier = Modifier.focusRequester(focusSearch),
         )
         SettingsRow(
             icon = R.drawable.ic_add,
@@ -473,56 +506,76 @@ private fun AddCameraPage(
             value = null,
             showChevron = true,
             onClick = onManual,
+            modifier = Modifier.focusRequester(focusManual),
         )
     }
 }
 
 @Composable
 private fun AboutHubPage(
+    initialFocusKey: String? = null,
     onAboutApp: () -> Unit,
     onDeveloper: () -> Unit,
     onPrivacy: () -> Unit,
     onTerms: () -> Unit,
     onLicences: () -> Unit,
 ) {
-    val first = rememberInitialFocus()
+    val focusApp = remember { FocusRequester() }
+    val focusDev = remember { FocusRequester() }
+    val focusPrivacy = remember { FocusRequester() }
+    val focusTerms = remember { FocusRequester() }
+    val focusLicences = remember { FocusRequester() }
+    LaunchedEffect(initialFocusKey) {
+        val target = when (initialFocusKey) {
+            "developer" -> focusDev
+            "privacy" -> focusPrivacy
+            "terms" -> focusTerms
+            "licences" -> focusLicences
+            else -> focusApp
+        }
+        runCatching { target.requestFocus() }
+    }
     TwoPane(title = stringResource(R.string.menu_about), body = null) {
         SettingsRow(
-            icon = R.drawable.ic_videocam,
+            icon = R.drawable.ic_info,
             label = stringResource(R.string.about_app_title),
             value = stringResource(R.string.about_app_desc),
             showChevron = true,
             onClick = onAboutApp,
-            modifier = Modifier.focusRequester(first),
+            modifier = Modifier.focusRequester(focusApp),
         )
         SettingsRow(
-            icon = R.drawable.ic_edit,
+            icon = R.drawable.ic_person,
             label = stringResource(R.string.about_dev_title),
             value = stringResource(R.string.about_dev_desc),
             showChevron = true,
             onClick = onDeveloper,
+            modifier = Modifier.focusRequester(focusDev),
         )
         PanelDivider()
         SettingsRow(
-            icon = R.drawable.ic_error,
+            icon = R.drawable.ic_shield,
             label = stringResource(R.string.privacy_title),
             value = stringResource(R.string.privacy_desc),
             showChevron = true,
             onClick = onPrivacy,
+            modifier = Modifier.focusRequester(focusPrivacy),
         )
         SettingsRow(
-            icon = R.drawable.ic_error,
+            icon = R.drawable.ic_description,
             label = stringResource(R.string.terms_title),
             value = stringResource(R.string.terms_desc),
             showChevron = true,
             onClick = onTerms,
+            modifier = Modifier.focusRequester(focusTerms),
         )
         SettingsRow(
-            icon = R.drawable.ic_search,
+            icon = R.drawable.ic_code,
             label = stringResource(R.string.oss_label),
             value = stringResource(R.string.oss_value),
             showChevron = true,
             onClick = onLicences,
+            modifier = Modifier.focusRequester(focusLicences),
         )
     }
 }
@@ -555,7 +608,7 @@ private fun AboutDeveloperPage() {
         SettingsRow(
             icon = 0,
             label = stringResource(R.string.dev_heading),
-            value = "Elvan Parthasarathy",
+            value = "P. Jaiprakash",
             onClick = {},
             modifier = Modifier.focusRequester(first),
         )

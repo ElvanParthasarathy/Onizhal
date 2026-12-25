@@ -71,7 +71,7 @@
     <string name="menu_cameras_count">%1$d கேமரா(க்கள்)</string>
     <string name="menu_add_camera">கேமரா சேர்</string>
     <string name="menu_about">தகவல்</string>
-    <string name="menu_about_sub">பதிப்பு %1$s · எல்வன் நவில்</string>
+    <string name="menu_about_sub">பதிப்பு %1$s · IraPs Ondru</string>
     <string name="menu_software_update">செயலி புதுப்பிப்பு</string>
     <string name="add_all_found">அனைத்தையும் சேர் (%1$d)</string>
     <string name="add_all_sub">ஒரே உள்நுழைவுடன் சேர்க்கவும்</string>
@@ -79,8 +79,8 @@
     <string name="already_added">ஏற்கனவே சேர்க்கப்பட்டது</string>
     <string name="about_app_title">செயலி பற்றி</string>
     <string name="about_app_desc">பதிப்பு விவரம் மற்றும் அம்சங்கள்</string>
-    <string name="about_dev_title">எல்வன் நவில்</string>
-    <string name="about_dev_desc">எல்வன் பார்த்தசாரதி வடிவமைப்பு</string>
+    <string name="about_dev_title">IraPs Ondru</string>
+    <string name="about_dev_desc">உருவாக்கம்: P. Jaiprakash</string>
     <string name="privacy_title">தனியுரிமைக் கொள்கை</string>
     <string name="privacy_desc">100% உள்ளூர் பிணையம், கிளவுட் இல்லை</string>
     <string name="terms_title">பயன்பாட்டு விதிமுறைகள்</string>
@@ -90,11 +90,11 @@
     <string name="fact_package">பேக்கேஜ் பெயர்</string>
     <string name="fact_source">நிறுவிய மூலம்</string>
     <string name="fact_maker">உருவாக்கியவர்</string>
-    <string name="fact_maker_value">எல்வன் நவில்</string>
+    <string name="fact_maker_value">IraPs Ondru</string>
     <string name="what_it_does_heading">ஓநிழல் என்ன செய்கிறது</string>
     <string name="what_it_does_body">ஓநிழல் உங்கள் Wi-Fi அல்லது LAN பிணையத்தில் உள்ள ONVIF மற்றும் RTSP கேமராக்களுடன் நேரடியாக இணைக்கிறது. கிளவுட் கணக்கு, சந்தா அல்லது தனியான சர்வர் தேவையில்லை.</string>
-    <string name="dev_heading">எல்வன் நவில் ஸ்டூடியோ</string>
-    <string name="dev_body">எல்வன் பார்த்தசாரதியின் சுயாதீன மென்பொருள் படைப்பு — Android TV, மொபைல் மற்றும் டெஸ்க்டாப்பிற்கு தமிழ் மற்றும் ஆங்கிலத்தில் வேகமான உள்ளூர் செயலிகள்.</string>
+    <string name="dev_heading">IraPs Ondru</string>
+    <string name="dev_body">P. Jaiprakash உருவாக்கும் சுயாதீன மென்பொருள் முயற்சி — Android TV, மொபைல் மற்றும் டெஸ்க்டாப்பிற்கு தமிழ் மற்றும் ஆங்கிலத்தில் வேகமான உள்ளூர் செயலிகள்.</string>
     <string name="privacy_local_h">உள்ளூர் சேமிப்பு மட்டும்</string>
     <string name="privacy_local_b">கேமரா முகவரிகள், பயனர்பெயர்கள், கடவுச்சொற்கள் மற்றும் அமைப்புகள் அனைத்தும் இந்த டிவியிலேயே பாதுகாப்பாக சேமிக்கப்படுகின்றன. எந்த கிளவுட் சர்வருக்கும் அனுப்பப்படாது.</string>
     <string name="privacy_ads_h">விளம்பரங்கள் இல்லை</string>

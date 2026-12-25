@@ -69,7 +69,7 @@
     <string name="menu_cameras_count">%1$d camera(s)</string>
     <string name="menu_add_camera">Add camera</string>
     <string name="menu_about">About</string>
-    <string name="menu_about_sub">Version %1$s · Elvan Navil</string>
+    <string name="menu_about_sub">Version %1$s · IraPs Ondru</string>
     <string name="menu_software_update">Software update</string>
     <string name="add_all_found">Add all (%1$d)</string>
     <string name="add_all_sub">Inspect with one login</string>
@@ -77,8 +77,8 @@
     <string name="already_added">Already added</string>
     <string name="about_app_title">About app</string>
     <string name="about_app_desc">Build details &amp; features</string>
-    <string name="about_dev_title">Elvan Navil</string>
-    <string name="about_dev_desc">Designed by Elvan Parthasarathy</string>
+    <string name="about_dev_title">IraPs Ondru</string>
+    <string name="about_dev_desc">Developed by P. Jaiprakash</string>
     <string name="privacy_title">Privacy policy</string>
     <string name="privacy_desc">100% local LAN, zero cloud</string>
     <string name="terms_title">Terms of use</string>
@@ -88,11 +88,11 @@
     <string name="fact_package">Package name</string>
     <string name="fact_source">Install source</string>
     <string name="fact_maker">Made by</string>
-    <string name="fact_maker_value">Elvan Navil</string>
+    <string name="fact_maker_value">IraPs Ondru</string>
     <string name="what_it_does_heading">What Onizhal does</string>
     <string name="what_it_does_body">Onizhal connects directly to your local ONVIF and RTSP IP cameras on your Wi-Fi or LAN. No cloud account, no monthly subscription, and no always-on server required.</string>
-    <string name="dev_heading">Elvan Navil Studio</string>
-    <string name="dev_body">Independent software craft by Elvan Parthasarathy — building calm, fast, local-first apps in Tamil and English for Android TV, mobile, and desktop.</string>
+    <string name="dev_heading">IraPs Ondru</string>
+    <string name="dev_body">Independent software craft by P. Jaiprakash — building calm, fast, local-first apps in Tamil and English for Android TV, mobile, and desktop.</string>
     <string name="privacy_local_h">Local-only design</string>
     <string name="privacy_local_b">All camera addresses, usernames, passwords, and settings are stored only inside this TV\'s private app storage. Nothing is uploaded to any cloud server.</string>
     <string name="privacy_ads_h">No ads or tracking</string>
