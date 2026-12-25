@@ -30,8 +30,8 @@ android {
         applicationId = "com.elvan.onizhal"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.1.0"
+        versionCode = 6
+        versionName = "1.1.2"
 
         buildConfigField("String", "ONVIF_USER", quoted("onvif.user", "admin"))
         buildConfigField("String", "ONVIF_PASSWORD", quoted("onvif.password", ""))

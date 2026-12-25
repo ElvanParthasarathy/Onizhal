@@ -80,6 +80,7 @@ private sealed interface SettingsRoute {
     data object AboutHub : SettingsRoute
     data object AboutApp : SettingsRoute
     data object AboutDeveloper : SettingsRoute
+    data object Update : SettingsRoute
     data object Privacy : SettingsRoute
     data object Terms : SettingsRoute
     data object Licences : SettingsRoute
@@ -184,6 +185,7 @@ fun SettingsScreen(
                 onCameras = { navigate(SettingsRoute.Cameras, "root", "cameras") },
                 onAddCamera = { navigate(SettingsRoute.AddCamera, "root", "add_camera") },
                 onLanguageChanged = onLanguageChanged,
+                onUpdate = { navigate(SettingsRoute.Update, "root", "update") },
                 onAbout = { navigate(SettingsRoute.AboutHub, "root", "about") },
             )
 
@@ -275,6 +277,11 @@ fun SettingsScreen(
                 )
             }
 
+            SettingsRoute.Update -> {
+                BackHandler { stepBack(SettingsRoute.Root) }
+                SoftwareUpdatePage()
+            }
+
             SettingsRoute.AboutApp -> {
                 BackHandler { stepBack(SettingsRoute.AboutHub) }
                 AboutAppPage()
@@ -331,30 +338,40 @@ private fun RootSettingsPage(
     onCameras: () -> Unit,
     onAddCamera: () -> Unit,
     onLanguageChanged: () -> Unit,
+    onUpdate: () -> Unit,
     onAbout: () -> Unit,
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val focusCameras = remember { FocusRequester() }
     val focusAdd = remember { FocusRequester() }
+    val focusUpdate = remember { FocusRequester() }
     val focusAbout = remember { FocusRequester() }
     LaunchedEffect(initialFocusKey) {
         withFrameNanos { }
         val target = when (initialFocusKey) {
             "add_camera" -> focusAdd
+            "update" -> focusUpdate
             "about" -> focusAbout
             else -> focusCameras
         }
         runCatching { target.requestFocus() }
     }
     val isPlay = remember { UpdateChecker.isPlayStoreChannel(context) }
-    var pendingUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
-    var updateBusy by remember { mutableStateOf(false) }
     var updateStatus by remember {
         mutableStateOf(
             if (isPlay) context.getString(R.string.update_play, BuildConfig.VERSION_NAME)
             else "v${BuildConfig.VERSION_NAME} · ${UpdateChecker.sourceLabel(context)}"
         )
+    }
+    LaunchedEffect(Unit) {
+        if (!isPlay) {
+            runCatching { withContext(Dispatchers.IO) { UpdateChecker.check(context, force = false) } }
+                .onSuccess { info ->
+                    val hasNew = if (info.versionCode > 0) info.versionCode > BuildConfig.VERSION_CODE
+                    else UpdateChecker.isNewer(info.versionName)
+                    if (hasNew) updateStatus = context.getString(R.string.update_available, info.versionName, BuildConfig.VERSION_NAME)
+                }
+        }
     }
 
     val langCode = LocaleHelper.get(context)
@@ -419,49 +436,9 @@ private fun RootSettingsPage(
             icon = R.drawable.ic_update,
             label = stringResource(R.string.menu_software_update),
             value = updateStatus,
-            onClick = {
-                if (isPlay || updateBusy) return@SettingsRow
-                val ready = pendingUpdate
-                if (ready != null && ready.apkUrl.isNotBlank()) {
-                    updateBusy = true
-                    updateStatus = context.getString(R.string.update_downloading, ready.versionName, 0)
-                    scope.launch {
-                        val result = withContext(Dispatchers.IO) {
-                            runCatching {
-                                UpdateChecker.downloadAndInstall(context, ready.apkUrl) { pct ->
-                                    androidx.core.content.ContextCompat.getMainExecutor(context).execute {
-                                        updateStatus = context.getString(R.string.update_downloading, ready.versionName, pct)
-                                    }
-                                }
-                            }
-                        }
-                        updateBusy = false
-                        updateStatus = result.fold(
-                            onSuccess = { launched ->
-                                context.getString(if (launched) R.string.update_installing else R.string.update_permission)
-                            },
-                            onFailure = { context.getString(R.string.update_error, it.message ?: "failed") },
-                        )
-                    }
-                    return@SettingsRow
-                }
-                updateBusy = true
-                updateStatus = context.getString(R.string.update_checking)
-                scope.launch {
-                    val result = withContext(Dispatchers.IO) { runCatching { UpdateChecker.check(context, force = true) } }
-                    updateBusy = false
-                    updateStatus = result.fold(
-                        onSuccess = { info ->
-                            val hasNew = if (info.versionCode > 0) info.versionCode > BuildConfig.VERSION_CODE
-                            else UpdateChecker.isNewer(info.versionName)
-                            if (hasNew && info.apkUrl.isNotBlank()) pendingUpdate = info
-                            if (hasNew) context.getString(R.string.update_available, info.versionName, BuildConfig.VERSION_NAME)
-                            else context.getString(R.string.update_up_to_date, BuildConfig.VERSION_NAME)
-                        },
-                        onFailure = { context.getString(R.string.update_error, it.message ?: "failed") },
-                    )
-                }
-            },
+            showChevron = true,
+            onClick = onUpdate,
+            modifier = Modifier.focusRequester(focusUpdate),
         )
         SettingsRow(
             icon = R.drawable.ic_info,
@@ -625,6 +602,109 @@ private fun AboutHubPage(
             onClick = onLicences,
             modifier = Modifier.focusRequester(focusLicences),
         )
+    }
+}
+
+@Composable
+private fun SoftwareUpdatePage() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val first = rememberInitialFocus()
+    val isPlay = remember { UpdateChecker.isPlayStoreChannel(context) }
+    var busy by remember { mutableStateOf(false) }
+    var found by remember { mutableStateOf<UpdateInfo?>(null) }
+    var statusText by remember {
+        mutableStateOf(
+            if (isPlay) context.getString(R.string.update_play, BuildConfig.VERSION_NAME)
+            else context.getString(R.string.update_checking)
+        )
+    }
+    var actionSub by remember {
+        mutableStateOf(if (isPlay) "Managed by Google Play" else "Checking GitHub Releases…")
+    }
+
+    fun runCheck() {
+        if (isPlay || busy) return
+        busy = true
+        statusText = context.getString(R.string.update_checking)
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching { UpdateChecker.check(context, force = true) } }
+            busy = false
+            result.onSuccess { info ->
+                val hasNew = if (info.versionCode > 0) info.versionCode > BuildConfig.VERSION_CODE
+                else UpdateChecker.isNewer(info.versionName)
+                if (hasNew) {
+                    found = info
+                    statusText = context.getString(R.string.update_available, info.versionName, BuildConfig.VERSION_NAME)
+                    actionSub = "Tap OK to download APK"
+                } else {
+                    found = null
+                    statusText = context.getString(R.string.update_up_to_date, BuildConfig.VERSION_NAME)
+                    actionSub = "Tap OK to check again"
+                }
+            }.onFailure {
+                statusText = context.getString(R.string.update_error, it.message ?: "failed")
+                actionSub = "Tap OK to retry"
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) { if (!isPlay) runCheck() }
+
+    TwoPane(title = stringResource(R.string.menu_software_update), body = null) {
+        SettingsRow(
+            icon = R.drawable.ic_info,
+            label = stringResource(R.string.fact_version),
+            value = "v${BuildConfig.VERSION_NAME} · ${UpdateChecker.sourceLabel(context)}",
+            onClick = {},
+        )
+        SettingsRow(
+            icon = R.drawable.ic_update,
+            label = stringResource(R.string.menu_software_update),
+            value = statusText,
+            onClick = {},
+        )
+        val ready = found
+        SettingsRow(
+            icon = R.drawable.ic_update,
+            label = if (ready != null) "Download & install v${ready.versionName}" else "Check for updates",
+            value = actionSub,
+            onClick = {
+                if (isPlay || busy) return@SettingsRow
+                if (ready != null && ready.apkUrl.isNotBlank()) {
+                    busy = true
+                    actionSub = context.getString(R.string.update_downloading, ready.versionName, 0)
+                    scope.launch {
+                        val res = withContext(Dispatchers.IO) {
+                            runCatching {
+                                UpdateChecker.downloadAndInstall(context, ready.apkUrl) { pct ->
+                                    androidx.core.content.ContextCompat.getMainExecutor(context).execute {
+                                        actionSub = context.getString(R.string.update_downloading, ready.versionName, pct)
+                                    }
+                                }
+                            }
+                        }
+                        busy = false
+                        actionSub = res.fold(
+                            onSuccess = { launched ->
+                                context.getString(if (launched) R.string.update_installing else R.string.update_permission)
+                            },
+                            onFailure = { context.getString(R.string.update_error, it.message ?: "failed") },
+                        )
+                    }
+                } else {
+                    runCheck()
+                }
+            },
+            modifier = Modifier.focusRequester(first),
+        )
+        if (ready != null && ready.notes.isNotBlank()) {
+            PanelDivider()
+            DocSection(
+                "What's new in v${ready.versionName}",
+                ready.notes.replace("### ", "").replace("- ", "• "),
+            )
+        }
     }
 }
 
