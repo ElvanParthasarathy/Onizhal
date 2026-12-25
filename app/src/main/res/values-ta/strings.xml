@@ -63,7 +63,10 @@
     <string name="update_unconfigured">Onizhal v%1$s · நேரடி புதுப்பிப்பு URL அமைக்கப்படவில்லை</string>
     <string name="update_checking">புதுப்பிப்புகளைச் சரிபார்க்கிறது…</string>
     <string name="update_up_to_date">Onizhal v%1$s · புதுப்பித்த நிலையில் உள்ளது</string>
-    <string name="update_available">புதிய பதிப்பு கிடைக்கிறது: v%1$s (தற்போது v%2$s)</string>
+    <string name="update_available">புதிய பதிப்பு கிடைக்கிறது: v%1$s — பதிவிறக்கி நிறுவ அழுத்தவும்</string>
+    <string name="update_downloading">v%1$s பதிவிறக்குகிறது… %2$d%%</string>
+    <string name="update_installing">நிறுவி திறக்கிறது…</string>
+    <string name="update_permission">அனுமதி வழங்கி, மீண்டும் அழுத்தி நிறுவவும்</string>
     <string name="update_error">சரிபார்ப்பு தோல்வி: %1$s</string>
     <string name="oss_label">திறந்த மூல உரிமங்கள்</string>
     <string name="oss_value">camerinha (MIT) &amp; rtsp-client-android</string>

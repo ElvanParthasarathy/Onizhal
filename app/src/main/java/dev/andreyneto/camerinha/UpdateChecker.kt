@@ -1,9 +1,15 @@
 package dev.andreyneto.camerinha
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
+import androidx.core.content.FileProvider
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -103,6 +109,88 @@ object UpdateChecker {
             if (rv != lv) return rv > lv
         }
         return false
+    }
+
+    /**
+     * Downloads the release APK into cache/updates/update.apk (following GitHub redirects)
+     * and launches Android's package installer via FileProvider.
+     * Returns false if the user needs to enable "Install unknown apps" first.
+     */
+    fun downloadAndInstall(context: Context, apkUrl: String, onProgress: (Int) -> Unit): Boolean {
+        check(!isPlayStoreChannel(context)) { "Managed by Google Play" }
+        check(apkUrl.startsWith("https://")) { "No APK download URL found" }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !context.packageManager.canRequestPackageInstalls()
+        ) {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${context.packageName}"),
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+            return false
+        }
+
+        val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+        val target = File(dir, "update.apk")
+        val tmp = File(dir, "update.apk.part")
+
+        var currentUrl = apkUrl
+        var conn: HttpURLConnection? = null
+        try {
+            for (hop in 0 until 6) {
+                conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = false
+                    connectTimeout = 8_000
+                    readTimeout = 20_000
+                    setRequestProperty("User-Agent", "Onizhal/${BuildConfig.VERSION_NAME}")
+                }
+                val code = conn.responseCode
+                if (code in listOf(301, 302, 303, 307, 308)) {
+                    val loc = conn.getHeaderField("Location")
+                    conn.disconnect()
+                    check(!loc.isNullOrBlank()) { "Redirect without location" }
+                    currentUrl = loc
+                    continue
+                }
+                if (code !in 200..299) error("HTTP $code")
+                break
+            }
+            val active = conn ?: error("Connection failed")
+            val total = active.contentLengthLong
+            var readTotal = 0L
+            var lastPct = -1
+            active.inputStream.use { input ->
+                FileOutputStream(tmp).use { output ->
+                    val buf = ByteArray(16_384)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        output.write(buf, 0, n)
+                        readTotal += n
+                        if (total > 0) {
+                            val pct = ((readTotal * 100L) / total).toInt().coerceIn(0, 100)
+                            if (pct != lastPct) {
+                                lastPct = pct
+                                onProgress(pct)
+                            }
+                        }
+                    }
+                }
+            }
+            if (target.exists()) target.delete()
+            check(tmp.renameTo(target)) { "Could not save APK" }
+
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", target)
+            val install = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(install)
+            return true
+        } finally {
+            conn?.disconnect()
+        }
     }
 
     private fun parseJson(body: String): UpdateInfo {

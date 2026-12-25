@@ -61,7 +61,10 @@
     <string name="update_unconfigured">Onizhal v%1$s · Direct channel URL not set</string>
     <string name="update_checking">Checking for updates…</string>
     <string name="update_up_to_date">Onizhal v%1$s · Up to date</string>
-    <string name="update_available">Update available: v%1$s (current v%2$s)</string>
+    <string name="update_available">Update available: v%1$s — tap to download &amp; install</string>
+    <string name="update_downloading">Downloading v%1$s… %2$d%%</string>
+    <string name="update_installing">Opening installer…</string>
+    <string name="update_permission">Allow unknown apps, then tap again to install</string>
     <string name="update_error">Update check failed: %1$s</string>
     <string name="oss_label">Open-source licences</string>
     <string name="oss_value">camerinha (MIT) &amp; rtsp-client-android</string>

@@ -348,6 +348,8 @@ private fun RootSettingsPage(
         runCatching { target.requestFocus() }
     }
     val isPlay = remember { UpdateChecker.isPlayStoreChannel(context) }
+    var pendingUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
+    var updateBusy by remember { mutableStateOf(false) }
     var updateStatus by remember {
         mutableStateOf(
             if (isPlay) context.getString(R.string.update_play, BuildConfig.VERSION_NAME)
@@ -418,14 +420,41 @@ private fun RootSettingsPage(
             label = stringResource(R.string.menu_software_update),
             value = updateStatus,
             onClick = {
-                if (isPlay) return@SettingsRow
+                if (isPlay || updateBusy) return@SettingsRow
+                val ready = pendingUpdate
+                if (ready != null && ready.apkUrl.isNotBlank()) {
+                    updateBusy = true
+                    updateStatus = context.getString(R.string.update_downloading, ready.versionName, 0)
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            runCatching {
+                                UpdateChecker.downloadAndInstall(context, ready.apkUrl) { pct ->
+                                    androidx.core.content.ContextCompat.getMainExecutor(context).execute {
+                                        updateStatus = context.getString(R.string.update_downloading, ready.versionName, pct)
+                                    }
+                                }
+                            }
+                        }
+                        updateBusy = false
+                        updateStatus = result.fold(
+                            onSuccess = { launched ->
+                                context.getString(if (launched) R.string.update_installing else R.string.update_permission)
+                            },
+                            onFailure = { context.getString(R.string.update_error, it.message ?: "failed") },
+                        )
+                    }
+                    return@SettingsRow
+                }
+                updateBusy = true
                 updateStatus = context.getString(R.string.update_checking)
                 scope.launch {
                     val result = withContext(Dispatchers.IO) { runCatching { UpdateChecker.check(context, force = true) } }
+                    updateBusy = false
                     updateStatus = result.fold(
                         onSuccess = { info ->
                             val hasNew = if (info.versionCode > 0) info.versionCode > BuildConfig.VERSION_CODE
                             else UpdateChecker.isNewer(info.versionName)
+                            if (hasNew && info.apkUrl.isNotBlank()) pendingUpdate = info
                             if (hasNew) context.getString(R.string.update_available, info.versionName, BuildConfig.VERSION_NAME)
                             else context.getString(R.string.update_up_to_date, BuildConfig.VERSION_NAME)
                         },
