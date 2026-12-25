@@ -20,6 +20,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -41,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -135,6 +138,10 @@ fun SettingsScreen(
     var exitOnBack by remember { mutableStateOf(start != SettingsStart.List) }
     var goingBack by remember { mutableStateOf(false) }
     val lastFocusedKey = remember { mutableStateMapOf<String, String>() }
+    val rootScroll = rememberScrollState()
+    val camerasScroll = rememberScrollState()
+    val addCameraScroll = rememberScrollState()
+    val aboutScroll = rememberScrollState()
 
     fun navigate(next: SettingsRoute, fromPage: String? = null, rowKey: String? = null) {
         if (fromPage != null && rowKey != null) lastFocusedKey[fromPage] = rowKey
@@ -172,6 +179,7 @@ fun SettingsScreen(
         when (current) {
             SettingsRoute.Root -> RootSettingsPage(
                 cameras = cameras,
+                scrollState = rootScroll,
                 initialFocusKey = lastFocusedKey["root"],
                 onCameras = { navigate(SettingsRoute.Cameras, "root", "cameras") },
                 onAddCamera = { navigate(SettingsRoute.AddCamera, "root", "add_camera") },
@@ -183,6 +191,7 @@ fun SettingsScreen(
                 BackHandler { stepBack(SettingsRoute.Root) }
                 CamerasPage(
                     cameras = cameras,
+                    scrollState = camerasScroll,
                     initialFocusKey = lastFocusedKey["cameras"],
                     onAdd = { navigate(SettingsRoute.AddCamera, "cameras", "add") },
                     onEdit = { navigate(SettingsRoute.EditCamera(it, SettingsRoute.Cameras), "cameras", it.id) },
@@ -192,6 +201,7 @@ fun SettingsScreen(
             SettingsRoute.AddCamera -> {
                 BackHandler { stepBack(SettingsRoute.Root) }
                 AddCameraPage(
+                    scrollState = addCameraScroll,
                     initialFocusKey = lastFocusedKey["add_camera"],
                     onSearch = { navigate(SettingsRoute.Discovery, "add_camera", "search") },
                     onManual = { navigate(SettingsRoute.EditCamera(Camera(name = "", url = ""), SettingsRoute.AddCamera), "add_camera", "manual") },
@@ -255,6 +265,7 @@ fun SettingsScreen(
             SettingsRoute.AboutHub -> {
                 BackHandler { stepBack(SettingsRoute.Root) }
                 AboutHubPage(
+                    scrollState = aboutScroll,
                     initialFocusKey = lastFocusedKey["about"],
                     onAboutApp = { navigate(SettingsRoute.AboutApp, "about", "about_app") },
                     onDeveloper = { navigate(SettingsRoute.AboutDeveloper, "about", "developer") },
@@ -315,6 +326,7 @@ fun SettingsScreen(
 @Composable
 private fun RootSettingsPage(
     cameras: List<Camera>,
+    scrollState: ScrollState,
     initialFocusKey: String? = null,
     onCameras: () -> Unit,
     onAddCamera: () -> Unit,
@@ -327,6 +339,7 @@ private fun RootSettingsPage(
     val focusAdd = remember { FocusRequester() }
     val focusAbout = remember { FocusRequester() }
     LaunchedEffect(initialFocusKey) {
+        withFrameNanos { }
         val target = when (initialFocusKey) {
             "add_camera" -> focusAdd
             "about" -> focusAbout
@@ -349,7 +362,7 @@ private fun RootSettingsPage(
         else -> stringResource(R.string.language_system)
     }
 
-    TwoPane(title = stringResource(R.string.settings_title), body = null) {
+    TwoPane(title = stringResource(R.string.settings_title), body = null, scrollState = scrollState) {
         SettingsRow(
             icon = R.drawable.ic_videocam,
             label = stringResource(R.string.menu_cameras),
@@ -435,6 +448,7 @@ private fun RootSettingsPage(
 @Composable
 private fun CamerasPage(
     cameras: List<Camera>,
+    scrollState: ScrollState,
     initialFocusKey: String? = null,
     onAdd: () -> Unit,
     onEdit: (Camera) -> Unit,
@@ -442,10 +456,11 @@ private fun CamerasPage(
     val addFocus = remember { FocusRequester() }
     val rowFocus = remember(cameras) { cameras.associate { it.id to FocusRequester() } }
     LaunchedEffect(initialFocusKey, cameras) {
+        withFrameNanos { }
         val target = rowFocus[initialFocusKey] ?: addFocus
         runCatching { target.requestFocus() }
     }
-    TwoPane(title = stringResource(R.string.menu_cameras), body = null) {
+    TwoPane(title = stringResource(R.string.menu_cameras), body = null, scrollState = scrollState) {
         SettingsRow(
             icon = R.drawable.ic_add,
             label = stringResource(R.string.menu_add_camera),
@@ -481,6 +496,7 @@ private fun CamerasPage(
 
 @Composable
 private fun AddCameraPage(
+    scrollState: ScrollState,
     initialFocusKey: String? = null,
     onSearch: () -> Unit,
     onManual: () -> Unit,
@@ -488,10 +504,11 @@ private fun AddCameraPage(
     val focusSearch = remember { FocusRequester() }
     val focusManual = remember { FocusRequester() }
     LaunchedEffect(initialFocusKey) {
+        withFrameNanos { }
         val target = if (initialFocusKey == "manual") focusManual else focusSearch
         runCatching { target.requestFocus() }
     }
-    TwoPane(title = stringResource(R.string.menu_add_camera), body = null) {
+    TwoPane(title = stringResource(R.string.menu_add_camera), body = null, scrollState = scrollState) {
         SettingsRow(
             icon = R.drawable.ic_search,
             label = stringResource(R.string.search_network),
@@ -513,6 +530,7 @@ private fun AddCameraPage(
 
 @Composable
 private fun AboutHubPage(
+    scrollState: ScrollState,
     initialFocusKey: String? = null,
     onAboutApp: () -> Unit,
     onDeveloper: () -> Unit,
@@ -526,6 +544,7 @@ private fun AboutHubPage(
     val focusTerms = remember { FocusRequester() }
     val focusLicences = remember { FocusRequester() }
     LaunchedEffect(initialFocusKey) {
+        withFrameNanos { }
         val target = when (initialFocusKey) {
             "developer" -> focusDev
             "privacy" -> focusPrivacy
@@ -535,7 +554,7 @@ private fun AboutHubPage(
         }
         runCatching { target.requestFocus() }
     }
-    TwoPane(title = stringResource(R.string.menu_about), body = null) {
+    TwoPane(title = stringResource(R.string.menu_about), body = null, scrollState = scrollState) {
         SettingsRow(
             icon = R.drawable.ic_info,
             label = stringResource(R.string.about_app_title),
@@ -586,16 +605,16 @@ private fun AboutAppPage() {
     val first = rememberInitialFocus()
     TwoPane(title = stringResource(R.string.app_name), body = "v${BuildConfig.VERSION_NAME}") {
         SettingsRow(
-            icon = 0,
+            icon = R.drawable.ic_info,
             label = stringResource(R.string.fact_version),
             value = BuildConfig.VERSION_NAME,
             onClick = {},
             modifier = Modifier.focusRequester(first),
         )
-        SettingsRow(icon = 0, label = stringResource(R.string.fact_build), value = BuildConfig.VERSION_CODE.toString(), onClick = {})
-        SettingsRow(icon = 0, label = stringResource(R.string.fact_package), value = context.packageName, onClick = {})
-        SettingsRow(icon = 0, label = stringResource(R.string.fact_source), value = UpdateChecker.sourceLabel(context), onClick = {})
-        SettingsRow(icon = 0, label = stringResource(R.string.fact_maker), value = stringResource(R.string.fact_maker_value), onClick = {})
+        SettingsRow(icon = R.drawable.ic_code, label = stringResource(R.string.fact_build), value = BuildConfig.VERSION_CODE.toString(), onClick = {})
+        SettingsRow(icon = R.drawable.ic_description, label = stringResource(R.string.fact_package), value = context.packageName, onClick = {})
+        SettingsRow(icon = R.drawable.ic_update, label = stringResource(R.string.fact_source), value = UpdateChecker.sourceLabel(context), onClick = {})
+        SettingsRow(icon = R.drawable.ic_person, label = stringResource(R.string.fact_maker), value = stringResource(R.string.fact_maker_value), onClick = {})
         PanelDivider()
         DocSection(stringResource(R.string.what_it_does_heading), stringResource(R.string.what_it_does_body))
     }
@@ -606,7 +625,7 @@ private fun AboutDeveloperPage() {
     val first = rememberInitialFocus()
     TwoPane(title = stringResource(R.string.about_dev_title), body = stringResource(R.string.about_dev_desc)) {
         SettingsRow(
-            icon = 0,
+            icon = R.drawable.ic_person,
             label = stringResource(R.string.dev_heading),
             value = "P. Jaiprakash",
             onClick = {},
