@@ -1,0 +1,16 @@
+<!-- Phosphor-matched (regular 16/256 stroke) TV remote control -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="256" android:viewportHeight="256">
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="16"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M108,96 H148 A16,16 0 0,1 164,112 V208 A16,16 0 0,1 148,224 H108 A16,16 0 0,1 92,208 V112 A16,16 0 0,1 108,96 Z"/>
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M140,140 a12,12 0 1,1 -24,0 a12,12 0 1,1 24,0 Z"/>
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="16"
+        android:strokeLineCap="round"
+        android:pathData="M100,66 A40,40 0 0,1 156,66"/>
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="16"
+        android:strokeLineCap="round"
+        android:pathData="M76,40 A76,76 0 0,1 180,40"/>
+</vector>
