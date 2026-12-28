@@ -36,6 +36,12 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
 
+internal fun isBroadcomNexus(): Boolean = runCatching {
+    val sp = Class.forName("android.os.SystemProperties")
+    sp.getMethod("get", String::class.java, String::class.java)
+        .invoke(null, "ro.hardware.egl", "") == "nexus"
+}.getOrDefault(false)
+
 /**
  * Devices whose hardware video decoders (OMX.MTK.VIDEO.DECODER.HEVC and .AVC on mt8696 / AFTKA)
  * output swapped Cb/Cr (U/V) chroma planes on both SurfaceView and SurfaceTexture.
@@ -140,6 +146,13 @@ class CameraStageView(context: Context) : GLSurfaceView(context), GLSurfaceView.
     // AESP0 advertises nine instances but four simultaneous streams saturate
     // media.codec on its 1 GB board. Keep the hardware budget separate from policy.
     private val singleHwMode = detectMaxHwDecoders() <= 1 || Build.MODEL == "MiTV-AESP0"
+    private val nexusMode = isBroadcomNexus()
+    private val snapPollMs = if (nexusMode) 500L else SNAP_POLL_MS
+    private val expandInMs = if (nexusMode) 120L else EXPAND_IN_MS
+    private val expandOutMs = if (nexusMode) 100L else EXPAND_OUT_MS
+    private val slideMs = if (nexusMode) 120L else SLIDE_MS
+    private val liveFadeMs = if (nexusMode) 0L else LIVE_FADE_MS
+    private val hdFadeMs = if (nexusMode) 0L else HD_FADE_MS
     private val gridSlots = CopyOnWriteArrayList<Slot>()
     private val glReady = AtomicBoolean(false)
     private val renderQueued = AtomicBoolean(false)
@@ -355,7 +368,7 @@ class CameraStageView(context: Context) : GLSurfaceView(context), GLSurfaceView.
             isError = false
             if (liveFadeStartMs == 0L) {
                 liveFadeStartMs = SystemClock.uptimeMillis()
-                liveAlpha = if (hasCached || isHd) 0f else 1f
+                liveAlpha = if (liveFadeMs > 0L && (hasCached || isHd)) 0f else 1f
             }
             if (isHd) {
                 // Smooth audio handoff once HD frame is ready.
@@ -473,7 +486,7 @@ class CameraStageView(context: Context) : GLSurfaceView(context), GLSurfaceView.
             isFullscreen = false
             focusedIndex = clamped
             syncAudio()
-            animateExpandTo(0f, EXPAND_OUT_MS)
+            animateExpandTo(0f, expandOutMs)
             notifyOverlay()
             scheduleRender()
             if (singleHwMode) {
@@ -513,7 +526,7 @@ class CameraStageView(context: Context) : GLSurfaceView(context), GLSurfaceView.
             pauseAllGridStreams(capture = true)
         }
         syncAudio()
-        animateExpandTo(1f, EXPAND_IN_MS)
+        animateExpandTo(1f, expandInMs)
         notifyOverlay()
         scheduleRender()
         scheduleHdUpgrade(cameras[clamped], delayMs = if (singleHwMode) 240L else HD_UPGRADE_DELAY_MS)
@@ -658,7 +671,17 @@ class CameraStageView(context: Context) : GLSurfaceView(context), GLSurfaceView.
     }
 
     fun setGridAudio(enabled: Boolean) {
+        val changed = gridAudioEnabled != enabled
         gridAudioEnabled = enabled
+        // On single-decoder Broadcom boxes, toggling multiview audio off must restart the
+        // active RTSP session without audio so c2.android.g711.alaw.decoder stops burning CPU.
+        if (changed && singleHwMode && !isFullscreen) {
+            val active = gridSlots.getOrNull(focusedIndex)
+            if (active != null && active.processor != null && !active.released) {
+                active.startStream()
+                return
+            }
+        }
         syncAudio()
     }
 
@@ -818,7 +841,7 @@ class CameraStageView(context: Context) : GLSurfaceView(context), GLSurfaceView.
                 } else if (previewWakePending.compareAndSet(false, true)) {
                     mainHandler.postDelayed(previewWake, 80L)
                 }
-            }, 0L, SNAP_POLL_MS, TimeUnit.MILLISECONDS)
+            }, 0L, snapPollMs, TimeUnit.MILLISECONDS)
             pollFutures.add(future)
         }
     }
@@ -864,7 +887,7 @@ class CameraStageView(context: Context) : GLSurfaceView(context), GLSurfaceView.
             }
             if (slot.liveFadeStartMs == 0L) {
                 slot.liveFadeStartMs = SystemClock.uptimeMillis()
-                slot.liveAlpha = if (slot.hasCached || slot.isHd) 0f else 1f
+                slot.liveAlpha = if (liveFadeMs > 0L && (slot.hasCached || slot.isHd)) 0f else 1f
             }
             scheduleRender()
         }
@@ -1116,7 +1139,7 @@ class CameraStageView(context: Context) : GLSurfaceView(context), GLSurfaceView.
 
         // 2. Fullscreen left/right slide crossfade.
         if (slideStartMs != 0L) {
-            val raw = ((now - slideStartMs).toFloat() / SLIDE_MS).coerceIn(0f, 1f)
+            val raw = ((now - slideStartMs).toFloat() / slideMs).coerceIn(0f, 1f)
             slideVal = EASE.getInterpolation(raw)
             if (raw < 1f) keepAnimating = true else {
                 slideVal = 1f
@@ -1143,13 +1166,17 @@ class CameraStageView(context: Context) : GLSurfaceView(context), GLSurfaceView.
                 applyPendingPollTexture(s)
             }
             if (s.liveFadeStartMs != 0L && s.liveAlpha < 1f) {
-                val raw = ((now - s.liveFadeStartMs).toFloat() / LIVE_FADE_MS).coerceIn(0f, 1f)
-                s.liveAlpha = EASE.getInterpolation(raw)
-                if (raw < 1f) keepAnimating = true else s.liveAlpha = 1f
+                if (liveFadeMs <= 0L) {
+                    s.liveAlpha = 1f
+                } else {
+                    val raw = ((now - s.liveFadeStartMs).toFloat() / liveFadeMs).coerceIn(0f, 1f)
+                    s.liveAlpha = EASE.getInterpolation(raw)
+                    if (raw < 1f) keepAnimating = true else s.liveAlpha = 1f
+                }
             }
             val targetFocus = if (!isFullscreen && i == focusedIndex) 1f else 0f
             val diff = targetFocus - s.focusAmt
-            if (abs(diff) > 0.005f) {
+            if (!nexusMode && abs(diff) > 0.005f) {
                 val rate = if (targetFocus > s.focusAmt) dt / FOCUS_UP_MS else dt / FOCUS_DOWN_MS
                 s.focusAmt = (s.focusAmt + diff * min(1f, rate * 3.2f)).coerceIn(0f, 1f)
                 keepAnimating = true
@@ -1167,9 +1194,13 @@ class CameraStageView(context: Context) : GLSurfaceView(context), GLSurfaceView.
                 }
             }
             if (hd.liveFadeStartMs != 0L && hd.liveAlpha < 1f) {
-                val raw = ((now - hd.liveFadeStartMs).toFloat() / HD_FADE_MS).coerceIn(0f, 1f)
-                hd.liveAlpha = EASE.getInterpolation(raw)
-                if (raw < 1f) keepAnimating = true else hd.liveAlpha = 1f
+                if (hdFadeMs <= 0L) {
+                    hd.liveAlpha = 1f
+                } else {
+                    val raw = ((now - hd.liveFadeStartMs).toFloat() / hdFadeMs).coerceIn(0f, 1f)
+                    hd.liveAlpha = EASE.getInterpolation(raw)
+                    if (raw < 1f) keepAnimating = true else hd.liveAlpha = 1f
+                }
             }
         }
 
